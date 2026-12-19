@@ -1,0 +1,2176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Air Music</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #06080e; color: #f1f5f9;
+      height: 100vh; overflow: hidden; user-select: none;
+    }
+    #welcome {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #111827, #06080e 72%);
+      padding: 20px; overflow: hidden;
+    }
+    #bgVisualizer {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 0;
+    }
+    .card {
+      position: relative; z-index: 1;
+      width: 100%; max-width: 470px; background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(51, 65, 85, 0.7); border-radius: 22px; padding: 34px 28px;
+      text-align: center; box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
+    }
+    h1 {
+      font-family: "Great Vibes", "Snell Roundhand", "Brush Script MT", "Segoe Script", cursive;
+      font-size: 58px; font-weight: 400; line-height: 1.1;
+      margin-bottom: 8px; letter-spacing: 0.01em; color: #f8fafc;
+    }
+    .sub { color: #94a3b8; font-size: 13.5px; margin-bottom: 22px; line-height: 1.5; }
+    .opt-row {
+      display: flex; gap: 8px; justify-content: center; align-items: center;
+      margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .opt-row.dimmed { opacity: 0.35; pointer-events: none; transition: opacity 0.2s; }
+    select, button {
+      font: inherit; border-radius: 11px; border: 1px solid #334155;
+      background: #0f172a; color: #f1f5f9; padding: 10px 14px; cursor: pointer;
+    }
+    select { max-width: 310px; font-size: 13px; }
+    button:hover { filter: brightness(1.12); }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    .player {
+      margin: 20px 0 8px; padding: 16px 18px 14px;
+      background: rgba(6, 8, 14, 0.52);
+      border: 1px solid rgba(51, 65, 85, 0.6);
+      border-radius: 16px;
+    }
+    .player-meta {
+      display: flex; justify-content: space-between; align-items: baseline;
+      margin-bottom: 10px; padding: 0 2px;
+    }
+    .player-title { font-size: 14px; font-weight: 600; color: #e2e8f0; }
+    .player-index { font-size: 11px; color: #64748b; }
+    .progress-bar {
+      height: 4px; border-radius: 999px; background: #1e293b;
+      position: relative; overflow: hidden; margin-bottom: 6px;
+      pointer-events: none;
+    }
+    .progress-fill {
+      position: absolute; left: 0; top: 0; bottom: 0; width: 34%;
+      background: #475569; border-radius: 999px;
+    }
+    .player-time {
+      display: flex; justify-content: space-between;
+      font-size: 10px; color: #475569; margin-bottom: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .player-controls {
+      display: flex; align-items: center; justify-content: center; gap: 18px;
+    }
+    .ctrl-btn {
+      width: 40px; height: 40px; padding: 0; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: transparent; border: 1px solid transparent; color: #cbd5e1;
+      transition: background 0.15s, color 0.15s;
+    }
+    .ctrl-btn:hover { background: rgba(148, 163, 184, 0.12); color: #ffffff; filter: none; }
+    .ctrl-play {
+      width: 52px; height: 52px; padding: 0; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: #f1f5f9; border: none; color: #06080e;
+      box-shadow: 0 6px 22px rgba(241, 245, 249, 0.18);
+      transition: transform 0.12s, background 0.15s;
+    }
+    .ctrl-play:hover { background: #ffffff; transform: scale(1.05); filter: none; }
+    .ctrl-play svg { margin-left: 2px; }
+    #status { min-height: 20px; font-size: 12px; color: #64748b; margin-top: 10px; }
+    #status.err { color: #fb7185; }
+    #stage { display: none; position: fixed; inset: 0; background: #06080e; }
+    #hud {
+      position: fixed; top: 12px; right: 14px; z-index: 10;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .hud-btn {
+      padding: 6px 12px; font-size: 12px;
+      background: rgba(15, 23, 42, 0.65); border-color: rgba(51, 65, 85, 0.6);
+      backdrop-filter: blur(6px);
+    }
+    .hud-tag {
+      padding: 5px 10px; font-size: 11px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(51, 65, 85, 0.45);
+      color: #94a3b8; backdrop-filter: blur(6px);
+    }
+    #canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+    #video { display: none; }
+  </style>
+</head>
+<body>
+  <div id="welcome">
+    <canvas id="bgVisualizer"></canvas>
+    <div class="card">
+      <h1>Air Music</h1>
+      <p class="sub">Test des trucs on sait jamais peut être que ça marche</p>
+      <div class="opt-row" id="camRow">
+        <select id="camSelect"><option value="">Caméra auto (PC)</option></select>
+        <button id="btnRefreshCam" type="button" title="Actualiser les caméras">↻</button>
+      </div>
+      <div class="opt-row">
+        <select id="soundMode">
+          <option value="samples">Sons : Banques réalistes (+ secours synthé)</option>
+          <option value="synth">Sons : Synthés locaux uniquement (hors ligne)</option>
+        </select>
+      </div>
+      <div class="player">
+        <div class="player-meta">
+          <span class="player-title" id="trackTitle">Mode classique</span>
+          <span class="player-index" id="trackIndex">1 / 2</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill"></div></div>
+        <div class="player-time"><span>0:00</span><span>--:--</span></div>
+        <div class="player-controls">
+          <button id="btnPrev" class="ctrl-btn" type="button" title="Précédent">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/>
+            </svg>
+          </button>
+          <button id="btnPlay" class="ctrl-play" type="button" title="Entrer dans le studio">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+          </button>
+          <button id="btnNext" class="ctrl-btn" type="button" title="Suivant">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="status">Prêt</div>
+    </div>
+  </div>
+
+  <div id="stage">
+    <div id="hud">
+      <span id="bankTag" class="hud-tag" style="display:none;"></span>
+      <button id="btnMute" class="hud-btn" type="button">Son : ON</button>
+      <button id="btnStop" class="hud-btn" type="button">Quitter</button>
+    </div>
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <script>
+    const SCALE = ["C3","D3","E3","G3","A3","C4","D4","E4","G4","A4","C5","D5","E5"];
+    const OBOE_SCALE = ["C4","D4","E4","F4","G4","A4","Bb4","C5","D5","E5","F5"];
+    const ROCK_CHORDS = [
+      ["E2", "B2", "E3"],
+      ["G2", "D3", "G3"],
+      ["A2", "E3", "A3"],
+      ["B2", "F#3", "B3"],
+      ["C3", "G3", "C4"],
+      ["D3", "A3", "D4"],
+      ["E3", "B3", "E4"],
+      ["G3", "D4", "G4"],
+      ["A3", "E4", "A4"]
+    ];
+    const TRAIL_SPEED = 220;
+    const DRUM_COOLDOWN_MS = 260;
+
+    // Seuils vitesse (hauteurs d'écran / s) pour séparer glissando lent et saut rapide
+    const JUMP_ENTER_SPEED = 1.15;
+    const JUMP_EXIT_SPEED = 0.55;
+
+    // Vibrato progressif (uniquement sur les notes tenues)
+    const VIB_DELAY_MS = 400; // temps d'attente avant le début du vibrato
+    const VIB_FADE_MS = 450;  // durée de montée progressive jusqu'au max
+
+    function getVibratoAmount(sinceMs, nowMs) {
+      if (!sinceMs) return 0;
+      const held = nowMs - sinceMs;
+      if (held <= VIB_DELAY_MS) return 0;
+      return Math.min(1, (held - VIB_DELAY_MS) / VIB_FADE_MS);
+    }
+
+    function scheduleVibrato(vibNode, target, active, paramName = "wet") {
+      if (!vibNode) return;
+      const param = vibNode[paramName];
+      if (!param) return; 
+      const t = Tone.now();
+      try {
+        const current = Math.max(0, Math.min(1, param.value));
+        param.cancelScheduledValues(t);
+        param.setValueAtTime(current, t);
+        if (!active) {
+          param.linearRampToValueAtTime(0, t + 0.06);
+        } else {
+          const delaySec = Math.max(0.05, VIB_DELAY_MS / 1000);
+          param.linearRampToValueAtTime(0, t + 0.03);
+          param.setValueAtTime(0, t + delaySec);
+          param.linearRampToValueAtTime(target, t + delaySec + VIB_FADE_MS / 1000);
+        }
+      } catch (e) { console.error("vibrato:", e); }
+    }
+
+    const welcomeEl = document.getElementById("welcome");
+    const stageEl = document.getElementById("stage");
+    const statusEl = document.getElementById("status");
+    const bankTag = document.getElementById("bankTag");
+    const camSelect = document.getElementById("camSelect");
+    const soundModeSelect = document.getElementById("soundMode");
+    const btnRefreshCam = document.getElementById("btnRefreshCam");
+    const bgVisualizer = document.getElementById("bgVisualizer");
+    const bgCtx = bgVisualizer.getContext("2d");
+    const camRow = document.getElementById("camRow");
+    const trackTitle = document.getElementById("trackTitle");
+    const trackIndex = document.getElementById("trackIndex");
+    const btnPrev = document.getElementById("btnPrev");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnNext = document.getElementById("btnNext");
+    const btnMute = document.getElementById("btnMute");
+    const btnStop = document.getElementById("btnStop");
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+
+    const TRACKS = [
+      { id: "cam", title: "Mode classique" },
+      { id: "mouse", title: "Mode souris" }
+    ];
+    let currentTrackIdx = 0;
+    let bgRafId = null;
+
+    let audio = null;
+    let samplesAttempted = false;
+    let isMuted = false;
+    let running = false;
+    let useCamera = false;
+    let stream = null;
+    let handLandmarker = null;
+    let rafId = null;
+
+    let lastFrameTime = 0;
+    let lastDetectMs = 0;
+    let lastVideoTime = -1;
+    let lastDetectTs = 0;
+    let lastHands = [];
+    let lastWorldHands = [];
+    let lastHandedness = [];
+    let lastOrientations = [];
+
+    const handState = {};
+    const activeNotes = {};
+    const activeOboe = {};
+    const activeRock = {};
+    const activeFingerHarmony = {};
+    const pitchTrackers = {};
+    const trails = [];
+    const pulses = [];
+    let isPointerDown = false;
+
+    // Gestion sans fuite des harmoniques tenues (2, 4, 5 doigts)
+    const harmonyNoteCounts = {};
+    let harmonyReleaseTimer = null;
+    let harmonyBusActive = false;
+    let lastHarmonyAudioTime = 0;
+
+    let reverbLevel = 0;
+    let reverbActive = false;
+
+    // État du contrôle de volume (poing fermé face caméra)
+    let volumeControlActive = false;
+    let volumeTargetNorm = 0.78;
+    let volumeVisualNorm = 0.78;
+
+    // État claps & applaudissements
+    let handsWereApart = true;
+    let lastTwoHands = null;
+    let prevClapDist = null;
+    let prevClapDistTime = 0;
+    let minDistAfterClap = 0.5;
+    let lastClapTime = 0;
+    let lastClapReadyTime = 0;
+    let clapTimestamps = [];
+    let lastApplauseTime = 0;
+
+    // État surprise deux mains levées en haut
+    let handsUpSince = 0;
+    let handsUpTriggered = false;
+    let lastHandsUpTime = 0;
+    let handsUpFlash = 0;
+
+    function setStatus(msg, isError) {
+      statusEl.textContent = msg;
+      statusEl.className = isError ? "err" : "";
+    }
+
+    function setBankTag(msg) {
+      if (!msg) {
+        bankTag.style.display = "none";
+        return;
+      }
+      bankTag.textContent = msg;
+      bankTag.style.display = "inline-block";
+    }
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+
+    function dist2D(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function dist3D(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+    }
+
+    function nextAudioTime() {
+      const now = Tone.now();
+      const t = Math.max(now, lastHarmonyAudioTime + 0.002);
+      lastHarmonyAudioTime = t;
+      return t;
+    }
+
+    function resolvePitchY(trackerKey, rawY, now, active) {
+      const clampedY = Math.max(0.05, Math.min(0.95, rawY));
+      if (!active) {
+        delete pitchTrackers[trackerKey];
+        return { y: clampedY, isJumping: false };
+      }
+      const tr = pitchTrackers[trackerKey];
+      if (!tr) {
+        pitchTrackers[trackerKey] = {
+          prevRawY: clampedY,
+          lockedY: clampedY,
+          t: now,
+          inJump: false
+        };
+        return { y: clampedY, isJumping: false };
+      }
+      const dt = Math.max(0.025, Math.min(0.15, (now - tr.t) / 1000));
+      const speed = Math.abs(clampedY - tr.prevRawY) / dt;
+      tr.prevRawY = clampedY;
+      tr.t = now;
+
+      if (!tr.inJump) {
+        if (speed > JUMP_ENTER_SPEED) {
+          tr.inJump = true;
+          return { y: tr.lockedY, isJumping: true };
+        }
+        tr.lockedY = clampedY;
+        return { y: clampedY, isJumping: false };
+      } else {
+        if (speed < JUMP_EXIT_SPEED) {
+          tr.inJump = false;
+          tr.lockedY = clampedY;
+          return { y: clampedY, isJumping: false };
+        }
+        return { y: tr.lockedY, isJumping: true };
+      }
+    }
+
+    async function refreshCameras() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter(d => d.kind === "videoinput");
+      const current = camSelect.value;
+      camSelect.innerHTML = '<option value="">Caméra auto (PC)</option>';
+      cams.forEach((cam, i) => {
+        const opt = document.createElement("option");
+        opt.value = cam.deviceId;
+        opt.textContent = cam.label || `Caméra ${i + 1}`;
+        camSelect.appendChild(opt);
+      });
+      if (current) camSelect.value = current;
+      return cams;
+    }
+
+    function connectToStudio(node, roomGainAmount, buses) {
+      node.connect(buses.dryBus);
+      if (roomGainAmount > 0) {
+        const send = new Tone.Gain(roomGainAmount).connect(buses.roomSend);
+        node.connect(send);
+      }
+      node.connect(buses.bigReverbSend);
+    }
+
+    async function initAudio() {
+      if (typeof Tone === "undefined") {
+        throw new Error("Tone.js indisponible.");
+      }
+      await Tone.start();
+      if (audio) return;
+
+      const master = new Tone.Limiter(-2).toDestination();
+      const expressionGain = new Tone.Gain(0.95).connect(master);
+      const mainComp = new Tone.Compressor({
+        threshold: -18, ratio: 3, attack: 0.01, release: 0.2
+      }).connect(expressionGain);
+
+      const dryBus = new Tone.Gain(0.92).connect(mainComp);
+
+      // Réverbe studio subtile permanente
+      const roomReverb = new Tone.Reverb({ decay: 1.5, preDelay: 0.02, wet: 1 }).connect(mainComp);
+      const roomSend = new Tone.Gain(0.14).connect(roomReverb);
+
+      // Grande réverbe contrôlée par le dos de la main face à la caméra
+      const bigReverb = new Tone.Reverb({ decay: 5.5, preDelay: 0.04, wet: 1 }).connect(mainComp);
+      const bigReverbSend = new Tone.Gain(0.0).connect(bigReverb);
+
+      // Porte dédiée exclusivement aux harmoniques tenues 2/4/5 doigts (évite toute note bloquée)
+      const harmonyBus = new Tone.Gain(0.0);
+
+      await Promise.all([roomReverb.ready, bigReverb.ready]);
+
+      const buses = { dryBus, roomSend, bigReverbSend, expressionGain, harmonyBus };
+      connectToStudio(harmonyBus, 1.2, buses);
+
+      // 1. Grosse caisse (poing baguette gauche)
+      const kick = new Tone.MembraneSynth({
+        pitchDecay: 0.042, octaves: 5,
+        envelope: { attack: 0.002, decay: 0.34, sustain: 0.01, release: 0.2 }
+      });
+      kick.volume.value = -4;
+      connectToStudio(kick, 0.35, buses);
+
+      // 2. Cymbale (poing baguette droite)
+      const cymbalLP = new Tone.Filter({ frequency: 6500, type: "lowpass" });
+      const cymbal = new Tone.MetalSynth({
+        envelope: { attack: 0.001, decay: 0.42, release: 0.14 },
+        harmonicity: 5.1, modulationIndex: 28, resonance: 3800, octaves: 1.5
+      }).connect(cymbalLP);
+      cymbal.volume.value = -13;
+      connectToStudio(cymbalLP, 0.9, buses);
+
+      // 3. Piano chaud
+      const pianoFilter = new Tone.Filter({ frequency: 2200, type: "lowpass", rolloff: -12 });
+      const piano = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "custom", partials: [1, 0.38, 0.14, 0.05, 0.018] },
+        envelope: { attack: 0.012, decay: 1.15, sustain: 0.22, release: 0.65 }
+      }).connect(pianoFilter);
+      piano.maxPolyphony = 6;
+      piano.volume.value = -8;
+      connectToStudio(pianoFilter, 0.85, buses);
+
+      // 4. Clap unitaire
+      const clapFilter = new Tone.Filter({ frequency: 1400, type: "bandpass", Q: 1.15 });
+      const clapSynth = new Tone.NoiseSynth({
+        noise: { type: "white" },
+        envelope: { attack: 0.002, decay: 0.11, sustain: 0, release: 0.04 }
+      }).connect(clapFilter);
+      clapSynth.volume.value = -5;
+      connectToStudio(clapFilter, 0.95, buses);
+
+      // 5. Applaudissements salle de concert
+      const crowdPool = Array.from({ length: 8 }, (_, idx) => {
+        const filter = new Tone.Filter({
+          frequency: 900 + idx * 240, type: "bandpass", Q: 0.95
+        });
+        const ns = new Tone.NoiseSynth({
+          noise: { type: idx % 3 === 0 ? "pink" : "white" },
+          envelope: { attack: 0.002, decay: 0.048, sustain: 0, release: 0.025 }
+        }).connect(filter);
+        ns.volume.value = -12;
+        filter.connect(dryBus);
+        filter.connect(roomSend);
+        filter.connect(bigReverbSend);
+        return { ns, filter, nextTime: 0 };
+      });
+
+      // 6. Vibraphone / Lead doux (1 & 3 doigts + arpège surprise)
+      const vibes = new Tone.PolySynth(Tone.FMSynth, {
+        harmonicity: 3.01, modulationIndex: 1.6,
+        oscillator: { type: "sine" }, modulation: { type: "sine" },
+        envelope: { attack: 0.008, decay: 0.9, sustain: 0.05, release: 0.55 },
+        modulationEnvelope: { attack: 0.005, decay: 0.35, sustain: 0, release: 0.2 }
+      });
+      vibes.maxPolyphony = 8;
+      vibes.volume.value = -10;
+      connectToStudio(vibes, 1.0, buses);
+
+      // 7. Cordes / Nappe chaude (2, 4, 5 doigts) -> passent toutes par harmonyBus
+      const stringsFilter = new Tone.Filter({ frequency: 1900, type: "lowpass", rolloff: -12 }).connect(harmonyBus);
+      const strings = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "triangle" },
+        envelope: { attack: 0.14, decay: 0.4, sustain: 0.65, release: 0.8 }
+      }).connect(stringsFilter);
+      strings.maxPolyphony = 12;
+      strings.volume.value = -11;
+
+      // Une voix Tone.Synth dédiée par note pour le soutien continu (impossible à dupliquer/bloquer)
+      const stringsPadFilter = new Tone.Filter({ frequency: 1350, type: "lowpass", rolloff: -12 }).connect(harmonyBus);
+      const padVoices = {};
+      function getPadVoice(note) {
+        if (!padVoices[note]) {
+          const v = new Tone.Synth({
+            oscillator: { type: "triangle" },
+            envelope: { attack: 0.22, decay: 0.3, sustain: 0.85, release: 0.55 }
+          }).connect(stringsPadFilter);
+          v.volume.value = -17;
+          padVoices[note] = v;
+        }
+        return padVoices[note];
+      }
+
+      // 8. Guitare rock
+      const rockVibrato = new Tone.Vibrato({ maxDelay: 0.005, frequency: 5.5, depth: 0, wet: 1 });
+      const rockSampleBus = new Tone.EQ3({
+        low: 1.5, mid: 2, high: -3, lowFrequency: 240, highFrequency: 2600
+      }).connect(rockVibrato);
+      const rockSampleGain = new Tone.Gain(0.45).connect(rockSampleBus);
+      connectToStudio(rockVibrato, 0.85, buses);
+
+      const rockCabLP = new Tone.Filter({
+        frequency: 2300, type: "lowpass", rolloff: -24, Q: 1.0
+      }).connect(rockSampleGain);
+      const rockDist = new Tone.Distortion({
+        distortion: 0.28, oversample: "2x", wet: 0.8
+      }).connect(rockCabLP);
+      const rockHP = new Tone.Filter({ frequency: 135, type: "highpass" }).connect(rockDist);
+      const rockSynth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "sawtooth" },
+        envelope: { attack: 0.008, decay: 0.7, sustain: 0.28, release: 0.3 }
+      }).connect(rockHP);
+      rockSynth.maxPolyphony = 6;
+      rockSynth.volume.value = -11;
+
+      // 9. Hautbois doux
+      const oboeLP = new Tone.Filter({ frequency: 1750, type: "lowpass", rolloff: -12, Q: 0.6 });
+      const oboeHP = new Tone.Filter({ frequency: 230, type: "highpass" }).connect(oboeLP);
+      const oboeVibrato = new Tone.Vibrato({ frequency: 4.9, depth: 0.025, wet: 0 }).connect(oboeHP);
+      const oboeBus = new Tone.Gain(0.95).connect(oboeVibrato);
+      connectToStudio(oboeLP, 1.0, buses);
+
+      const oboe = new Tone.PolySynth(Tone.FMSynth, {
+        harmonicity: 1,
+        modulationIndex: 1.55,
+        oscillator: { type: "sine" },
+        modulation: { type: "sine" },
+        envelope: { attack: 0.08, decay: 0.16, sustain: 0.78, release: 0.28 },
+        modulationEnvelope: { attack: 0.13, decay: 0.22, sustain: 0.58, release: 0.25 }
+      }).connect(oboeBus);
+      oboe.maxPolyphony = 2;
+      oboe.volume.value = -9;
+
+      // 10. Synthé dédié à la surprise "2 mains levées en haut" (indépendant des harmoniques)
+      const dropFilter = new Tone.Filter({ frequency: 2800, type: "lowpass", rolloff: -12 });
+      const dropSynth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "sawtooth" },
+        envelope: { attack: 0.02, decay: 0.55, sustain: 0.25, release: 1.4 }
+      }).connect(dropFilter);
+      dropSynth.maxPolyphony = 8;
+      dropSynth.volume.value = -12;
+      connectToStudio(dropFilter, 1.35, buses);
+
+      audio = {
+        buses,
+        kick, cymbal, clapSynth, crowdPool,
+        piano, pianoBus: pianoFilter,
+        oboe, oboeBus, oboeVibrato,
+        rock: rockSynth, rockSampleBus, rockVibrato,
+        vibes, strings, padVoices, getPadVoice, dropSynth,
+        loadedCount: 0
+      };
+    }
+
+    function loadScript(url, timeoutMs = 10000) {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = url;
+        script.async = true;
+        const timer = setTimeout(() => {
+          script.remove();
+          reject(new Error("Délai dépassé"));
+        }, timeoutMs);
+        script.onload = () => { clearTimeout(timer); resolve(); };
+        script.onerror = () => { clearTimeout(timer); script.remove(); reject(new Error("Chargement impossible")); };
+        document.head.appendChild(script);
+      });
+    }
+
+    function base64ToArrayBuffer(dataUrl) {
+      const idx = dataUrl.indexOf(",");
+      const b64 = idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    async function loadSoundFontSampler(instrumentName, notesSubset, targetNode, releaseSec, volumeDb) {
+      if (typeof window.MIDI === "undefined") window.MIDI = {};
+      if (typeof window.MIDI.Soundfont === "undefined") window.MIDI.Soundfont = {};
+
+      if (!window.MIDI.Soundfont[instrumentName]) {
+        const url = `https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/${instrumentName}-mp3.js`;
+        await loadScript(url, 12000);
+      }
+
+      const fontData = window.MIDI.Soundfont[instrumentName];
+      if (!fontData) throw new Error("Banque vide");
+
+      const decoded = {};
+      const ctxRaw = Tone.getContext();
+      await Promise.all(notesSubset.map(async (note) => {
+        if (!fontData[note]) return;
+        const buf = base64ToArrayBuffer(fontData[note]);
+        decoded[note] = await ctxRaw.decodeAudioData(buf);
+      }));
+
+      if (Object.keys(decoded).length === 0) throw new Error("Notes manquantes");
+
+      return new Promise((resolve) => {
+        const sampler = new Tone.Sampler({
+          urls: decoded,
+          release: releaseSec,
+          volume: volumeDb,
+          onload: () => {
+            sampler.connect(targetNode);
+            resolve(sampler);
+          }
+        });
+      });
+    }
+
+    function loadSalamanderPiano(targetNode) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Délai Salamander dépassé")), 12000);
+        const sampler = new Tone.Sampler({
+          urls: {
+            A2: "A2.mp3", C3: "C3.mp3", "D#3": "Ds3.mp3", "F#3": "Fs3.mp3",
+            A3: "A3.mp3", C4: "C4.mp3", "D#4": "Ds4.mp3", "F#4": "Fs4.mp3",
+            A4: "A4.mp3", C5: "C5.mp3"
+          },
+          baseUrl: "https://tonejs.github.io/audio/salamander/",
+          release: 1.0,
+          volume: -6,
+          onload: () => {
+            clearTimeout(timer);
+            sampler.connect(targetNode);
+            resolve(sampler);
+          },
+          onerror: (err) => {
+            clearTimeout(timer);
+            reject(err);
+          }
+        });
+      });
+    }
+
+    async function loadRealisticSamplesAsync() {
+      if (!audio || samplesAttempted || soundModeSelect.value !== "samples") return;
+      samplesAttempted = true;
+      setBankTag("Chargement sons…");
+
+      const jobs = [
+        loadSalamanderPiano(audio.buses.dryBus)
+          .then(s => {
+            s.connect(audio.buses.roomSend);
+            s.connect(audio.buses.bigReverbSend);
+            try { audio.piano.releaseAll(); } catch (_) {}
+            audio.piano = s;
+            audio.loadedCount++;
+          }).catch(() => {}),
+
+        loadSoundFontSampler("oboe", ["C4", "E4", "Ab4", "C5", "E5"], audio.oboeBus, 0.3, -4)
+          .then(s => {
+            try { audio.oboe.releaseAll(); } catch (_) {}
+            audio.oboe = s;
+            audio.loadedCount++;
+          }).catch(() => {}),
+
+        loadSoundFontSampler("overdriven_guitar", ["E2", "A2", "D3", "G3", "B3", "E4", "A4"], audio.rockSampleBus, 0.45, -10)
+          .then(s => {
+            try { audio.rock.releaseAll(); } catch (_) {}
+            audio.rock = s;
+            audio.loadedCount++;
+          }).catch(() => {}),
+
+        loadSoundFontSampler("vibraphone", ["C3", "F3", "Bb3", "E4", "A4", "D5"], audio.buses.dryBus, 0.9, -7)
+          .then(s => {
+            s.connect(audio.buses.roomSend);
+            s.connect(audio.buses.bigReverbSend);
+            try { audio.vibes.releaseAll(); } catch (_) {}
+            audio.vibes = s;
+            audio.loadedCount++;
+          }).catch(() => {}),
+
+        // Connecté directement à harmonyBus pour respecter la porte de coupure anti-blocage
+        loadSoundFontSampler("string_ensemble_1", ["C3", "G3", "C4", "G4", "C5"], audio.buses.harmonyBus, 1.1, -9)
+          .then(s => {
+            try { audio.strings.releaseAll(); } catch (_) {}
+            audio.strings = s;
+            audio.loadedCount++;
+            Object.entries(harmonyNoteCounts).forEach(([note, c]) => {
+              if (c > 0) {
+                try { audio.strings.triggerAttack(note, nextAudioTime(), 0.58); } catch (_) {}
+              }
+            });
+          }).catch(() => {})
+      ];
+
+      await Promise.allSettled(jobs);
+      if (audio.loadedCount > 0) {
+        setBankTag(`Samples HD (${audio.loadedCount}/5)`);
+        setTimeout(() => setBankTag(""), 3500);
+      } else {
+        setBankTag("Synthés locaux");
+        setTimeout(() => setBankTag(""), 3000);
+      }
+    }
+
+    function ensureHarmonyGateOpen() {
+      if (!audio) return;
+      if (!harmonyBusActive || harmonyReleaseTimer) {
+        if (harmonyReleaseTimer) {
+          clearTimeout(harmonyReleaseTimer);
+          harmonyReleaseTimer = null;
+        }
+        harmonyBusActive = true;
+        try { audio.buses.harmonyBus.gain.rampTo(1, 0.04); } catch (_) {}
+      }
+    }
+
+    function scheduleHarmonyGateOff() {
+      if (!audio || harmonyReleaseTimer) return;
+      try { audio.buses.harmonyBus.gain.rampTo(0, 0.7); } catch (_) {}
+      harmonyReleaseTimer = setTimeout(() => {
+        harmonyReleaseTimer = null;
+        if (Object.keys(activeFingerHarmony).length > 0 || !audio) return;
+        harmonyBusActive = false;
+        const t = Tone.now();
+        try { audio.strings.releaseAll(); } catch (_) {}
+        Object.values(audio.padVoices).forEach(v => {
+          try { v.triggerRelease(t); } catch (_) {}
+        });
+        Object.keys(harmonyNoteCounts).forEach(n => { harmonyNoteCounts[n] = 0; });
+      }, 760);
+    }
+
+    function attackHarmonyNote(note, vel) {
+      if (!audio) return;
+      ensureHarmonyGateOpen();
+      const prevCount = harmonyNoteCounts[note] || 0;
+      harmonyNoteCounts[note] = prevCount + 1;
+      if (prevCount === 0) {
+        const t = nextAudioTime();
+        try { audio.strings.triggerAttack(note, t, vel); } catch (_) {}
+        try { audio.getPadVoice(note).triggerAttack(note, t, vel * 0.72); } catch (_) {}
+      }
+    }
+
+    function releaseHarmonyNote(note) {
+      if (!audio) return;
+      const prevCount = harmonyNoteCounts[note] || 0;
+      if (prevCount <= 0) {
+        harmonyNoteCounts[note] = 0;
+        return;
+      }
+      const nextCount = prevCount - 1;
+      harmonyNoteCounts[note] = nextCount;
+      if (nextCount === 0) {
+        const t = nextAudioTime();
+        try { audio.strings.triggerRelease(note, t); } catch (_) {}
+        try { audio.getPadVoice(note).triggerRelease(t); } catch (_) {}
+      }
+    }
+
+    function releaseAllSustained() {
+      if (harmonyReleaseTimer) {
+        clearTimeout(harmonyReleaseTimer);
+        harmonyReleaseTimer = null;
+      }
+      harmonyBusActive = false;
+      lastHarmonyAudioTime = 0;
+      Object.keys(harmonyNoteCounts).forEach(k => delete harmonyNoteCounts[k]);
+      Object.keys(activeNotes).forEach(k => delete activeNotes[k]);
+      Object.keys(activeOboe).forEach(k => delete activeOboe[k]);
+      Object.keys(activeRock).forEach(k => delete activeRock[k]);
+      Object.keys(activeFingerHarmony).forEach(k => delete activeFingerHarmony[k]);
+      Object.keys(pitchTrackers).forEach(k => delete pitchTrackers[k]);
+      reverbActive = false;
+      reverbLevel = 0;
+      volumeControlActive = false;
+      volumeTargetNorm = 0.78;
+      volumeVisualNorm = 0.78;
+
+      if (!audio) return;
+      const t = Tone.now();
+      try { audio.buses.harmonyBus.gain.cancelScheduledValues(t); audio.buses.harmonyBus.gain.setValueAtTime(0, t); } catch (_) {}
+      scheduleVibrato(audio.oboeVibrato, 0, false);
+      scheduleVibrato(audio.rockVibrato, 0, false, "depth");
+      try { audio.piano.releaseAll(); } catch (_) {}
+      try { audio.oboe.releaseAll(); } catch (_) {}
+      try { audio.rock.releaseAll(); } catch (_) {}
+      try { audio.strings.releaseAll(); } catch (_) {}
+      try { audio.dropSynth.releaseAll(); } catch (_) {}
+      try { audio.vibes.releaseAll(); } catch (_) {}
+      Object.values(audio.padVoices).forEach(v => {
+        try { v.triggerRelease(t); } catch (_) {}
+      });
+      try { audio.buses.bigReverbSend.gain.rampTo(0, 0.2); } catch (_) {}
+      try { audio.buses.expressionGain.gain.rampTo(isMuted ? 0 : 0.95, 0.2); } catch (_) {}
+    }
+
+    function setReverbWash(active) {
+      if (active === reverbActive || !audio) return;
+      reverbActive = active;
+      const target = active ? 0.92 : 0.0;
+      const rampTime = active ? 0.22 : 0.5;
+      try { audio.buses.bigReverbSend.gain.rampTo(target, rampTime); } catch (_) {}
+    }
+
+    function applyVolumeControl(active, norm) {
+      if (!audio) return;
+      if (isMuted) {
+        volumeControlActive = active;
+        try { audio.buses.expressionGain.gain.rampTo(0, 0.06); } catch (_) {}
+        return;
+      }
+      if (active) {
+        volumeControlActive = true;
+        volumeTargetNorm = Math.max(0, Math.min(1, norm));
+        const gainValue = Math.pow(volumeTargetNorm, 1.35) * 1.25;
+        try { audio.buses.expressionGain.gain.rampTo(gainValue, 0.08); } catch (_) {}
+      } else if (volumeControlActive) {
+        volumeControlActive = false;
+        try { audio.buses.expressionGain.gain.rampTo(0.95, 0.35); } catch (_) {}
+      }
+    }
+
+    function addTrail(yNorm, color, kind = "bar", size = 9) {
+      trails.push({
+        x: canvas.width * 0.5,
+        y: Math.max(24, Math.min(canvas.height - 24, yNorm * canvas.height)),
+        color, kind, size, alpha: 0.95
+      });
+    }
+
+    function addPulse(xNorm, yNorm, color, maxR = 135) {
+      pulses.push({
+        x: xNorm * canvas.width,
+        y: yNorm * canvas.height,
+        r: 14, maxR, color, alpha: 0.92
+      });
+    }
+
+    function playKick(xNorm, yNorm, vel = 0.9) {
+      if (isMuted || !audio) return;
+      try { audio.kick.triggerAttackRelease("C1", "8n", Tone.now(), vel); } catch (_) {}
+      addPulse(xNorm, yNorm, "#fb7185", 150);
+      addTrail(yNorm, "#fb7185", "dot", 18);
+    }
+
+    function playCymbal(xNorm, yNorm, vel = 0.6) {
+      if (isMuted || !audio) return;
+      try { audio.cymbal.triggerAttackRelease("C5", "16n", Tone.now(), vel); } catch (_) {}
+      addPulse(xNorm, yNorm, "#22d3ee", 140);
+      addTrail(yNorm, "#22d3ee", "dot", 15);
+    }
+
+    function updatePiano(key, yNorm, shouldPlay, now = performance.now()) {
+      const prev = activeNotes[key];
+      if (!shouldPlay || isMuted || !audio) {
+        resolvePitchY("piano:" + key, yNorm, now, false);
+        if (prev && audio) {
+          try { audio.piano.triggerRelease(prev.note, Tone.now()); } catch (_) {}
+          delete activeNotes[key];
+        }
+        return;
+      }
+      const pitch = resolvePitchY("piano:" + key, yNorm, now, true);
+      if (pitch.isJumping && prev) {
+        return;
+      }
+      const clampedY = pitch.y;
+      const idx = Math.max(0, Math.min(SCALE.length - 1, Math.floor((1 - clampedY) * SCALE.length)));
+      const note = SCALE[idx];
+      if (!prev || prev.note !== note) {
+        if (prev) {
+          try { audio.piano.triggerRelease(prev.note, Tone.now()); } catch (_) {}
+        }
+        try { audio.piano.triggerAttack(note, Tone.now(), 0.72); } catch (_) {}
+        activeNotes[key] = { note };
+      }
+      addTrail(clampedY, "#c084fc", "bar", 9);
+    }
+
+    function updateOboe(key, yNorm, active, now = performance.now()) {
+      const prev = activeOboe[key];
+      if (!active || isMuted || !audio) {
+        resolvePitchY("oboe:" + key, yNorm, now, false);
+        if (prev && audio) {
+          try { audio.oboe.triggerRelease(prev.note, Tone.now()); } catch (_) {}
+          delete activeOboe[key];
+          if (Object.keys(activeOboe).length === 0) {
+            try { audio.oboe.releaseAll(); } catch (_) {}
+            scheduleVibrato(audio.oboeVibrato, 0, false);
+          }
+        }
+        return;
+      }
+      const pitch = resolvePitchY("oboe:" + key, yNorm, now, true);
+      if (pitch.isJumping && prev) {
+        return;
+      }
+      const clampedY = pitch.y;
+      const idx = Math.max(0, Math.min(OBOE_SCALE.length - 1, Math.floor((1 - clampedY) * OBOE_SCALE.length)));
+      const note = OBOE_SCALE[idx];
+      if (!prev || prev.note !== note) {
+        if (prev) {
+          try { audio.oboe.triggerRelease(prev.note, Tone.now()); } catch (_) {}
+        }
+        try { audio.oboe.triggerAttack(note, Tone.now(), 0.68); } catch (_) {}
+        activeOboe[key] = { note, since: now };
+        scheduleVibrato(audio.oboeVibrato, 0.55, true);
+      }
+      addTrail(clampedY, "#facc15", "dot", 7);
+    }
+
+    function updateRock(key, xNorm, yNorm, active, now = performance.now()) {
+      const prev = activeRock[key];
+      if (!active || isMuted || !audio) {
+        resolvePitchY("rock:" + key, yNorm, now, false);
+        if (prev && audio) {
+          try { audio.rock.triggerRelease(prev.notes, Tone.now()); } catch (_) {}
+          delete activeRock[key];
+          if (Object.keys(activeRock).length === 0) {
+            try { audio.rock.releaseAll(); } catch (_) {}
+            scheduleVibrato(audio.rockVibrato, 0, false, "depth");
+          }
+        }
+        return;
+      }
+      const pitch = resolvePitchY("rock:" + key, yNorm, now, true);
+      if (pitch.isJumping && prev) {
+        return;
+      }
+      const clampedY = pitch.y;
+      const chordIdx = Math.max(0, Math.min(ROCK_CHORDS.length - 1, Math.floor((1 - clampedY) * ROCK_CHORDS.length)));
+      if (!prev || prev.chordIdx !== chordIdx) {
+        if (prev) {
+          try { audio.rock.triggerRelease(prev.notes, Tone.now()); } catch (_) {}
+        }
+        const notes = ROCK_CHORDS[chordIdx];
+        try { audio.rock.triggerAttack(notes, Tone.now(), 0.7); } catch (_) {}
+        activeRock[key] = { chordIdx, notes, since: now };
+        scheduleVibrato(audio.rockVibrato, 0.35, true, "depth");
+        addPulse(xNorm, clampedY, "#fb923c", 130);
+      }
+      addTrail(clampedY, "#fb923c", "bar", 13);
+    }
+
+    function updateFingerHarmony(key, count, xNorm, yNorm, active, now = performance.now()) {
+      const prev = activeFingerHarmony[key];
+      const isHarmonyCount = count === 2 || count === 4 || count === 5;
+      if (!active || !isHarmonyCount || isMuted || !audio) {
+        resolvePitchY("harm:" + key, yNorm, now, false);
+        if (prev) {
+          delete activeFingerHarmony[key];
+          prev.notes.forEach(n => releaseHarmonyNote(n));
+          if (Object.keys(activeFingerHarmony).length === 0) {
+            scheduleHarmonyGateOff();
+          }
+        }
+        return;
+      }
+
+      const pitch = resolvePitchY("harm:" + key, yNorm, now, true);
+      if (pitch.isJumping && prev && prev.count === count) {
+        return;
+      }
+
+      const clampedY = pitch.y;
+      const baseIdx = Math.max(0, Math.min(SCALE.length - 4, Math.floor((1 - clampedY) * (SCALE.length - 3))));
+
+      let notes;
+      let color;
+      let vel;
+      let size;
+      if (count === 2) {
+        notes = [SCALE[baseIdx], SCALE[baseIdx + 3]];
+        color = "#60a5fa";
+        vel = 0.65;
+        size = 12;
+      } else if (count === 4) {
+        notes = [0, 1, 2, 3].map(o => SCALE[Math.min(SCALE.length - 1, baseIdx + o)]);
+        color = "#38bdf8";
+        vel = 0.60;
+        size = 14;
+      } else {
+        const baseIdx5 = Math.max(0, Math.min(SCALE.length - 7, Math.floor((1 - clampedY) * (SCALE.length - 6))));
+        notes = [SCALE[baseIdx5], SCALE[baseIdx5 + 3], SCALE[baseIdx5 + 6]];
+        color = "#f43f5e";
+        vel = 0.58;
+        size = 16;
+      }
+
+      const chordId = `${count}:${notes.join(",")}`;
+      if (!prev || prev.chordId !== chordId) {
+        if (prev) {
+          const oldNotes = prev.notes;
+          activeFingerHarmony[key] = { count, chordId, notes, color };
+          oldNotes.filter(n => !notes.includes(n)).forEach(n => releaseHarmonyNote(n));
+          notes.filter(n => !oldNotes.includes(n)).forEach(n => attackHarmonyNote(n, vel));
+        } else {
+          activeFingerHarmony[key] = { count, chordId, notes, color };
+          notes.forEach(n => attackHarmonyNote(n, vel));
+        }
+        addPulse(xNorm, clampedY, color, count === 5 ? 175 : (count === 4 ? 150 : 125));
+      } else {
+        ensureHarmonyGateOpen();
+      }
+      addTrail(clampedY, color, "bar", size);
+    }
+
+    function playClap(xNorm, yNorm) {
+      if (isMuted || !audio) return;
+      const now = Tone.now();
+      try {
+        audio.clapSynth.triggerAttackRelease("16n", now, 0.9);
+        audio.clapSynth.triggerAttackRelease("16n", now + 0.02, 0.6);
+      } catch (_) {}
+      addPulse(xNorm, yNorm, "#fde047", 130);
+      addTrail(yNorm, "#fde047", "dot", 15);
+    }
+
+    function playApplause() {
+      if (isMuted || !audio) return;
+      const base = Tone.now();
+      const totalHits = 60;
+      const duration = 2.7;
+
+      const prevRev = reverbActive;
+      if (!prevRev) {
+        try { audio.buses.bigReverbSend.gain.rampTo(0.68, 0.15); } catch (_) {}
+      }
+
+      for (let i = 0; i < totalHits; i++) {
+        const progress = i / totalHits;
+        const offset = progress * duration + (Math.random() - 0.5) * 0.07;
+        const env = Math.sin(progress * Math.PI);
+        const vel = Math.max(0.2, Math.min(0.88, (0.28 + Math.random() * 0.55) * (0.45 + 0.65 * env)));
+        const slot = audio.crowdPool[i % audio.crowdPool.length];
+        const scheduled = Math.max(base + Math.max(0, offset), slot.nextTime);
+        slot.nextTime = scheduled + 0.09;
+        try { slot.ns.triggerAttackRelease(0.045, scheduled, vel); } catch (_) {}
+      }
+
+      if (!prevRev) {
+        setTimeout(() => {
+          if (!reverbActive && audio) {
+            try { audio.buses.bigReverbSend.gain.rampTo(0.0, 0.9); } catch (_) {}
+          }
+        }, 2400);
+      }
+
+      for (let i = 0; i < 15; i++) {
+        setTimeout(() => {
+          if (!running) return;
+          addPulse(0.15 + Math.random() * 0.7, 0.2 + Math.random() * 0.6, "#fbbf24", 165);
+          addTrail(Math.random(), "#fbbf24", "dot", 10);
+        }, i * 160);
+      }
+    }
+
+    function registerClap(xNorm, yNorm, now) {
+      if (now - lastClapTime < 150) return false;
+      lastClapTime = now;
+      playClap(xNorm, yNorm);
+
+      clapTimestamps.push(now);
+      clapTimestamps = clapTimestamps.filter(t => now - t < 3000);
+      if (clapTimestamps.length >= 3 && now - lastApplauseTime > 4200) {
+        lastApplauseTime = now;
+        clapTimestamps = [];
+        playApplause();
+      }
+      return true;
+    }
+
+    function triggerFingerSecret(count, xNorm, yNorm) {
+      if (isMuted || !audio) return;
+      const now = Tone.now();
+      const clampedY = Math.max(0.08, Math.min(0.92, yNorm));
+      const baseIdx = Math.max(0, Math.min(SCALE.length - 4, Math.floor((1 - clampedY) * (SCALE.length - 3))));
+
+      if (count === 1) {
+        const n = SCALE[baseIdx + 2];
+        try { audio.vibes.triggerAttackRelease(n, "4n", now, 0.75); } catch (_) {}
+        addNoteFlash(n, VIBES_RGB["#34d399"], 850, true);
+        addPulse(xNorm, yNorm, "#34d399", 110);
+        addTrail(yNorm, "#34d399", "dot", 13);
+      } else if (count === 3) {
+        [0, 2, 4].forEach((offset, step) => {
+          const n = SCALE[Math.min(SCALE.length - 1, baseIdx + offset)];
+          try { audio.vibes.triggerAttackRelease(n, "8n", now + step * 0.085, 0.65); } catch (_) {}
+          setTimeout(() => { if (running) addNoteFlash(n, VIBES_RGB["#a78bfa"], 650, true); }, step * 85);
+        });
+        addPulse(xNorm, yNorm, "#a78bfa", 135);
+        addTrail(yNorm, "#a78bfa", "dot", 14);
+      }
+    }
+
+    function triggerHandsUpDrop(xNorm = 0.5, yNorm = 0.22) {
+      if (isMuted || !audio) return;
+      const now = Tone.now();
+      try {
+        audio.kick.triggerAttackRelease("C1", "2n", now, 0.95);
+        audio.cymbal.triggerAttackRelease("C5", "4n", now, 0.52);
+        audio.dropSynth.triggerAttackRelease(["C3", "G3", "C4", "E4", "B4"], "1n", now, 0.72);
+        ["C4", "E4", "G4", "B4", "C5", "E5"].forEach((n, idx) => {
+          audio.vibes.triggerAttackRelease(n, "8n", now + idx * 0.055, 0.68);
+        });
+      } catch (_) {}
+      handsUpFlash = 1.0;
+      addPulse(xNorm, yNorm, "#e879f9", 290);
+      addPulse(xNorm, yNorm, "#22d3ee", 210);
+      addPulse(xNorm, yNorm, "#fde047", 150);
+      for (let i = 0; i < 12; i++) {
+        setTimeout(() => {
+          if (!running) return;
+          const color = i % 3 === 0 ? "#fde047" : (i % 2 === 0 ? "#e879f9" : "#22d3ee");
+          addTrail(0.08 + Math.random() * 0.45, color, "dot", 11);
+        }, i * 55);
+      }
+    }
+
+    function analyzeHand(lm, wlm, handednessLabel) {
+      const wrist2D = lm[0];
+      const palm2D = lm[9];
+      const palmLen2D = dist2D(wrist2D, palm2D);
+      const palmWidth2D = dist2D(lm[5], lm[17]);
+      const handSize2D = Math.max(0.05, Math.max(palmLen2D, palmWidth2D * 1.15));
+
+      const ref = wlm || lm;
+      const distFn = wlm ? dist3D : dist2D;
+      const rWrist = ref[0];
+      const rPalm = ref[9];
+      const rPalmLen = distFn(rWrist, rPalm);
+      const rPalmWidth = distFn(ref[5], ref[17]);
+      const rHandRef = Math.max(0.03, Math.max(rPalmLen, rPalmWidth * 1.15));
+
+      const fingerSpecs = [
+        { tip: 8, pip: 6, mcp: 5 },
+        { tip: 12, pip: 10, mcp: 9 },
+        { tip: 16, pip: 14, mcp: 13 },
+        { tip: 20, pip: 18, mcp: 17 }
+      ];
+      const ext = fingerSpecs.map(f =>
+        distFn(rWrist, ref[f.tip]) > distFn(rWrist, ref[f.pip]) * 1.10 &&
+        distFn(rWrist, ref[f.tip]) > distFn(rWrist, ref[f.mcp]) * 1.24
+      );
+      const thumbExt =
+        distFn(ref[4], ref[17]) > distFn(ref[2], ref[17]) * 1.15 &&
+        distFn(ref[4], ref[5]) > rHandRef * 0.45;
+
+      const mainExtCount = ext.filter(Boolean).length;
+      const totalExtCount = mainExtCount + (thumbExt ? 1 : 0);
+
+      // Poing fermé (inclut le cas où les phalanges pointent vers la caméra)
+      const isFist =
+        mainExtCount === 0 &&
+        distFn(ref[8], rPalm) < rHandRef * 0.88 &&
+        distFn(ref[12], rPalm) < rHandRef * 0.88 &&
+        distFn(ref[16], rPalm) < rHandRef * 0.88 &&
+        distFn(ref[20], rPalm) < rHandRef * 0.92;
+
+      // Axe moyen des doigts (sans poignet)
+      let sumFx = 0, sumFy = 0, sumFz = 0;
+      fingerSpecs.forEach(f => {
+        const dx = ref[f.tip].x - ref[f.mcp].x;
+        const dy = ref[f.tip].y - ref[f.mcp].y;
+        const dz = (ref[f.tip].z || 0) - (ref[f.mcp].z || 0);
+        const fl = Math.max(0.0001, Math.hypot(dx, dy, dz));
+        sumFx += dx / fl;
+        sumFy += dy / fl;
+        sumFz += dz / fl;
+      });
+      const fLen = Math.max(0.0001, Math.hypot(sumFx, sumFy, sumFz));
+      const fNx = sumFx / fLen;
+      const fNy = sumFy / fLen;
+
+      // Axe auriculaire (17) -> index (5)
+      const tx = ref[5].x - ref[17].x;
+      const ty = ref[5].y - ref[17].y;
+      const tz = (ref[5].z || 0) - (ref[17].z || 0);
+      const tLen = Math.max(0.0001, Math.hypot(tx, ty, tz));
+      const nTz = tz / tLen;
+      const thumbBehind = (ref[4].z || 0) >= (ref[17].z || 0) - rHandRef * 0.12;
+
+      // Axe poignet (0) -> base majeur (9)
+      const ux = rPalm.x - rWrist.x;
+      const uy = rPalm.y - rWrist.y;
+      const uz = (rPalm.z || 0) - (rWrist.z || 0);
+      const uLen = Math.max(0.0001, Math.hypot(ux, uy, uz));
+      const nLy = uy / uLen;
+      const nLz = uz / uLen;
+
+      // Normale de la paume
+      const vx = ref[17].x - ref[5].x;
+      const vy = ref[17].y - ref[5].y;
+      const vz = (ref[17].z || 0) - (ref[5].z || 0);
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      const nLen = Math.max(0.0001, Math.hypot(nx, ny, nz));
+      const nNx = nx / nLen;
+      const nNz = nz / nLen;
+
+      // Mode caméra inversée actif par défaut
+      const labelIsLeft = handednessLabel ? (handednessLabel === "Left") : (palm2D.x > 0.5);
+      const sign = labelIsLeft ? -1 : 1;
+      const backFactor = nNz * sign;
+      const palmFacingFactor = -backFactor;
+      const palmScreenX = -nNx * sign;
+
+      const isSidewaysClapPose =
+        !isFist &&
+        Math.abs(nTz) > 0.28 &&
+        Math.abs(palmFacingFactor) < 0.58 &&
+        Math.abs(palmScreenX) > 0.40 &&
+        (-nLy > 0.40 || fNy < -0.40);
+
+      let orientation = "NEUTRAL";
+
+      if (isFist) {
+        if (palmFacingFactor > 0.38 && -nLy > 0.35 && nLz > -0.58) {
+          orientation = "VOLUME_FIST";
+        } else if (nLz < -0.32 && palmFacingFactor < 0.30) {
+          orientation = "DRUM_FIST";
+        } else {
+          orientation = "FIST_NEUTRAL";
+        }
+      } else if (nTz > 0.46 && thumbBehind && Math.abs(fNy) < 0.52 && Math.abs(fNx) > 0.42) {
+        orientation = "EDGE";
+      } else if (mainExtCount >= 2 && backFactor > 0.52) {
+        orientation = "BACK";
+      } else if (!isSidewaysClapPose && palmFacingFactor > 0.25 && (-nLy > 0.58 || fNy < -0.58)) {
+        orientation = "UP";
+      }
+
+      const isPinch =
+        orientation === "UP" &&
+        distFn(ref[4], ref[8]) < rHandRef * 0.36 &&
+        (ext[1] || ext[2] || ext[3]);
+
+      const isRock =
+        orientation === "UP" &&
+        ext[0] && !ext[1] && !ext[2] && ext[3];
+
+      return {
+        handSize2D,
+        x: 1 - palm2D.x,
+        y: palm2D.y,
+        pinkyY: (lm[17].y + lm[20].y) * 0.5,
+        orientation,
+        isFist,
+        isPinch,
+        isRock,
+        isSidewaysClapPose,
+        palmScreenX,
+        totalExtCount
+      };
+    }
+
+    function processHands(hands, worldHands, handedness, now) {
+      const seen = new Set();
+      lastOrientations = [];
+
+      const analyzed = hands.map((lm, idx) => {
+        const label = (handedness && handedness[idx] && handedness[idx][0])
+          ? handedness[idx][0].categoryName
+          : null;
+        const info = analyzeHand(lm, worldHands && worldHands[idx] ? worldHands[idx] : null, label);
+        lastOrientations[idx] = info.orientation;
+        return { key: "h" + idx, info };
+      });
+
+      const anyBack = analyzed.some(({ info }) => info.orientation === "BACK");
+      setReverbWash(anyBack);
+
+      const volumeHand = analyzed.find(({ info }) => info.orientation === "VOLUME_FIST");
+      if (volumeHand) {
+        const norm = Math.max(0, Math.min(1, (0.82 - volumeHand.info.y) / (0.82 - 0.16)));
+        applyVolumeControl(true, norm);
+      } else {
+        applyVolumeControl(false, 0.78);
+      }
+
+      // 1. Surprise deux mains ouvertes levées en haut + Applaudissements
+      let bothHandsHighOpen = false;
+      let isClappingOrPreparing = false;
+
+      if (analyzed.length === 2) {
+        const a = analyzed[0].info;
+        const b = analyzed[1].info;
+
+        bothHandsHighOpen =
+          a.y < 0.30 && b.y < 0.30 &&
+          a.orientation === "UP" && b.orientation === "UP" &&
+          a.totalExtCount >= 4 && b.totalExtCount >= 4 &&
+          !a.isFist && !b.isFist &&
+          !a.isSidewaysClapPose && !b.isSidewaysClapPose;
+
+        if (bothHandsHighOpen) {
+          if (!handsUpSince) handsUpSince = now;
+          if (!handsUpTriggered && (now - handsUpSince >= 90) && (now - lastHandsUpTime > 2500)) {
+            handsUpTriggered = true;
+            lastHandsUpTime = now;
+            triggerHandsUpDrop((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+          }
+        } else {
+          handsUpSince = 0;
+          handsUpTriggered = false;
+        }
+
+        const blockedForClap =
+          bothHandsHighOpen ||
+          a.orientation === "EDGE" || b.orientation === "EDGE" ||
+          a.orientation === "BACK" || b.orientation === "BACK" ||
+          a.isFist || b.isFist;
+
+        const leftHand = a.x <= b.x ? a : b;
+        const rightHand = a.x <= b.x ? b : a;
+        const avgSize = (a.handSize2D + b.handSize2D) * 0.5;
+        const palmDist = Math.hypot(a.x - b.x, a.y - b.y) / avgSize;
+
+        let closingSpeed = 0;
+        if (prevClapDist !== null && now > prevClapDistTime) {
+          const dtClap = Math.max(0.02, Math.min(0.18, (now - prevClapDistTime) / 1000));
+          closingSpeed = (prevClapDist - palmDist) / dtClap;
+        }
+        prevClapDist = palmDist;
+        prevClapDistTime = now;
+
+        const facingEachOther =
+          (leftHand.isSidewaysClapPose || rightHand.isSidewaysClapPose) ||
+          (leftHand.palmScreenX > 0.35 && rightHand.palmScreenX < -0.35);
+
+        if (!blockedForClap && (facingEachOther || palmDist < 2.2)) {
+          isClappingOrPreparing = true;
+        }
+
+        // Réarmement indépendant du blocage d'orientation (évite tout blocage après le 1er clap)
+        if (!handsWereApart) {
+          minDistAfterClap = Math.min(minDistAfterClap, palmDist);
+          if (
+            palmDist > 1.28 ||
+            (palmDist > 1.06 && (palmDist - minDistAfterClap) > 0.25 && (now - lastClapTime > 120))
+          ) {
+            handsWereApart = true;
+          }
+        }
+
+        if (!blockedForClap) {
+          lastClapReadyTime = now;
+          const hitByProximity = palmDist < 1.02;
+          const hitByFastClose = palmDist < 1.24 && closingSpeed > 1.35;
+          if (handsWereApart && (hitByProximity || hitByFastClose)) {
+            if (registerClap((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, now)) {
+              handsWereApart = false;
+              minDistAfterClap = palmDist;
+            }
+          }
+        }
+
+        lastTwoHands = {
+          t: now,
+          dist: palmDist,
+          midX: (a.x + b.x) * 0.5,
+          midY: (a.y + b.y) * 0.5,
+          ready: !blockedForClap || (now - lastClapReadyTime < 180 && !bothHandsHighOpen)
+        };
+      } else {
+        handsUpSince = 0;
+        handsUpTriggered = false;
+
+        // Occlusion brève quand les 2 mains fusionnent en 1 détection au moment du clap
+        if (
+          analyzed.length === 1 &&
+          !analyzed[0].info.isFist &&
+          handsWereApart &&
+          lastTwoHands &&
+          lastTwoHands.ready &&
+          now - lastTwoHands.t < 220 &&
+          lastTwoHands.dist < 1.85
+        ) {
+          const single = analyzed[0].info;
+          if (Math.hypot(single.x - lastTwoHands.midX, single.y - lastTwoHands.midY) < 0.22) {
+            if (registerClap(lastTwoHands.midX, lastTwoHands.midY, now)) {
+              handsWereApart = false;
+              minDistAfterClap = 0.45;
+              isClappingOrPreparing = true;
+            }
+          }
+        }
+        prevClapDist = null;
+        if (analyzed.length === 0) {
+          handsWereApart = true;
+          lastTwoHands = null;
+          minDistAfterClap = 0.5;
+        }
+      }
+
+      // 2. Traitement individuel de chaque main
+      analyzed.forEach(({ key, info }) => {
+        seen.add(key);
+        const prev = handState[key] || {
+          x: info.x, y: info.y, t: now,
+          lastDrumHit: 0, drumArmed: true, lastDrumPoseAt: 0,
+          poseCount: 0, poseSince: 0, poseTriggered: false,
+          rockSince: 0, pinchSince: 0, edgeSince: 0
+        };
+
+        const dt = Math.max(0.015, (now - prev.t) / 1000);
+        const dy = info.y - prev.y;
+        const vy = dy / dt;
+        const vyNorm = vy / info.handSize2D;
+
+        prev.x = info.x;
+        prev.y = info.y;
+        prev.t = now;
+
+        // Réarmement découplé du délai : dès que la frappe s'arrête ou remonte (après 80 ms)
+        if (
+          !prev.drumArmed &&
+          (((now - prev.lastDrumHit > 80) && vyNorm < 1.0) || (now - prev.lastDrumHit > DRUM_COOLDOWN_MS * 2))
+        ) {
+          prev.drumArmed = true;
+        }
+
+        if (info.orientation === "DRUM_FIST") {
+          prev.lastDrumPoseAt = now;
+        }
+
+        // Surprise "2 mains levées en haut" : bloque les harmoniques 5 doigts pour ne jouer que le drop
+        if (bothHandsHighOpen) {
+          updatePiano(key, info.pinkyY, false, now);
+          updateOboe(key, info.y, false, now);
+          updateRock(key, info.x, info.y, false, now);
+          updateFingerHarmony(key, 0, info.x, info.y, false, now);
+          prev.poseCount = 0; prev.poseTriggered = false;
+          prev.rockSince = 0; prev.pinchSince = 0; prev.edgeSince = 0;
+          handState[key] = prev;
+          return;
+        }
+
+        // A. Poings fermés (volume face caméra OU baguette 90° batterie OU neutre)
+        if (info.isFist) {
+          updatePiano(key, info.pinkyY, false, now);
+          updateOboe(key, info.y, false, now);
+          updateRock(key, info.x, info.y, false, now);
+          updateFingerHarmony(key, 0, info.x, info.y, false, now);
+          prev.poseCount = 0; prev.poseTriggered = false;
+          prev.rockSince = 0; prev.pinchSince = 0; prev.edgeSince = 0;
+
+          const isDrumStrikePose =
+            info.orientation === "DRUM_FIST" ||
+            (info.orientation !== "VOLUME_FIST" && (now - prev.lastDrumPoseAt < 90));
+
+          if (
+            isDrumStrikePose &&
+            prev.drumArmed &&
+            (now - prev.lastDrumHit > DRUM_COOLDOWN_MS) &&
+            vyNorm > 4.2 &&
+            dy > 0.016
+          ) {
+            prev.drumArmed = false;
+            prev.lastDrumHit = now;
+            const vel = Math.min(1, Math.max(0.45, vyNorm / 10));
+            if (info.x < 0.5) playKick(info.x, info.y, vel);
+            else playCymbal(info.x, info.y, vel * 0.8);
+          }
+
+          handState[key] = prev;
+          return;
+        }
+
+        // B. Main HORIZONTALE SUR LA TRANCHE -> PIANO UNIQUEMENT
+        if (info.orientation === "EDGE") {
+          updateOboe(key, info.y, false, now);
+          updateRock(key, info.x, info.y, false, now);
+          updateFingerHarmony(key, 0, info.x, info.y, false, now);
+          prev.poseCount = 0; prev.poseTriggered = false;
+          prev.rockSince = 0; prev.pinchSince = 0;
+          if (!prev.edgeSince) prev.edgeSince = now;
+          if (now - prev.edgeSince > 45) {
+            updatePiano(key, info.pinkyY, true, now);
+          }
+          handState[key] = prev;
+          return;
+        } else {
+          prev.edgeSince = 0;
+          updatePiano(key, info.pinkyY, false, now);
+        }
+
+        // C. Dos de la main ouverte -> réverbe uniquement
+        if (info.orientation === "BACK") {
+          updateOboe(key, info.y, false, now);
+          updateRock(key, info.x, info.y, false, now);
+          updateFingerHarmony(key, 0, info.x, info.y, false, now);
+          prev.poseCount = 0; prev.poseTriggered = false;
+          prev.rockSince = 0; prev.pinchSince = 0;
+          handState[key] = prev;
+          return;
+        }
+
+        // D. Main VERTICALE paume face caméra -> secrets (bloqués pendant un clap)
+        if (info.orientation === "UP" && !isClappingOrPreparing) {
+          if (info.isPinch) {
+            updateRock(key, info.x, info.y, false, now);
+            updateFingerHarmony(key, 0, info.x, info.y, false, now);
+            prev.rockSince = 0;
+            prev.poseCount = 0; prev.poseTriggered = false;
+            if (!prev.pinchSince) prev.pinchSince = now;
+            if (now - prev.pinchSince > 90) {
+              updateOboe(key, info.y, true, now);
+            }
+            handState[key] = prev;
+            return;
+          } else {
+            prev.pinchSince = 0;
+            updateOboe(key, info.y, false, now);
+          }
+
+          if (info.isRock) {
+            updateFingerHarmony(key, 0, info.x, info.y, false, now);
+            prev.poseCount = 0; prev.poseTriggered = false;
+            if (!prev.rockSince) prev.rockSince = now;
+            if (now - prev.rockSince > 110) {
+              updateRock(key, info.x, info.y, true, now);
+            }
+            handState[key] = prev;
+            return;
+          } else {
+            prev.rockSince = 0;
+            updateRock(key, info.x, info.y, false, now);
+          }
+
+          if (info.totalExtCount >= 1 && info.totalExtCount <= 5) {
+            // Tolère une micro-coupure d'1 image si la même harmonique est déjà tenue
+            if (activeFingerHarmony[key] && activeFingerHarmony[key].count === info.totalExtCount) {
+              prev.poseCount = info.totalExtCount;
+              prev.poseTriggered = true;
+            } else if (prev.poseCount !== info.totalExtCount) {
+              prev.poseCount = info.totalExtCount;
+              prev.poseSince = now;
+              prev.poseTriggered = false;
+            } else if (!prev.poseTriggered && now - prev.poseSince > 200) {
+              prev.poseTriggered = true;
+              if (info.totalExtCount === 1 || info.totalExtCount === 3) {
+                updateFingerHarmony(key, 0, info.x, info.y, false, now);
+                triggerFingerSecret(info.totalExtCount, info.x, info.y);
+              }
+            }
+
+            if (prev.poseTriggered && (prev.poseCount === 2 || prev.poseCount === 4 || prev.poseCount === 5)) {
+              updateFingerHarmony(key, prev.poseCount, info.x, info.y, true, now);
+            } else if (activeFingerHarmony[key]) {
+              const held = activeFingerHarmony[key];
+              updateFingerHarmony(key, held.count, info.x, info.y, true, now);
+            }
+          } else {
+            prev.poseCount = 0;
+            prev.poseTriggered = false;
+            updateFingerHarmony(key, 0, info.x, info.y, false, now);
+          }
+        } else {
+          prev.poseCount = 0; prev.poseTriggered = false;
+          prev.rockSince = 0; prev.pinchSince = 0;
+          updateOboe(key, info.y, false, now);
+          updateRock(key, info.x, info.y, false, now);
+          updateFingerHarmony(key, 0, info.x, info.y, false, now);
+        }
+
+        handState[key] = prev;
+      });
+
+      Object.keys(activeNotes).forEach(k => {
+        if (k.startsWith("h") && !seen.has(k)) updatePiano(k, 0.5, false, now);
+      });
+      Object.keys(activeOboe).forEach(k => {
+        if (k.startsWith("h") && !seen.has(k)) updateOboe(k, 0.5, false, now);
+      });
+      Object.keys(activeRock).forEach(k => {
+        if (k.startsWith("h") && !seen.has(k)) updateRock(k, 0.5, 0.5, false, now);
+      });
+      Object.keys(activeFingerHarmony).forEach(k => {
+        if (k.startsWith("h") && !seen.has(k)) updateFingerHarmony(k, 0, 0.5, 0.5, false, now);
+      });
+      Object.keys(handState).forEach(k => {
+        if (!seen.has(k)) delete handState[k];
+      });
+    }
+
+    async function loadHandLandmarker() {
+      if (handLandmarker) return handLandmarker;
+      setStatus("Chargement du suivi des mains...");
+      const mod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+      const { FilesetResolver, HandLandmarker } = mod;
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      const modelUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+      try {
+        handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
+          runningMode: "VIDEO", numHands: 2
+        });
+      } catch (_) {
+        handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: modelUrl, delegate: "CPU" },
+          runningMode: "VIDEO", numHands: 2
+        });
+      }
+      return handLandmarker;
+    }
+
+    async function startCameraStream() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Caméra bloquée (ouvre via http://127.0.0.1).");
+      }
+      let targetId = camSelect.value;
+      if (!targetId) {
+        const cams = await refreshCameras();
+        const nonPhone = cams.find(c => c.label && !/phone|téléphone|mobile|droidcam|iriun|camo|virtual|link/i.test(c.label));
+        if (nonPhone) targetId = nonPhone.deviceId;
+      }
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 640 }, height: { ideal: 480 },
+          frameRate: { ideal: 30, max: 30 },
+          ...(targetId ? { deviceId: { exact: targetId } } : {})
+        },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      await refreshCameras();
+    }
+
+    function openStage() {
+      welcomeEl.style.display = "none";
+      stageEl.style.display = "block";
+      resizeCanvas();
+      running = true;
+      if (bgRafId) { cancelAnimationFrame(bgRafId); bgRafId = null; }
+      lastFrameTime = performance.now();
+      rafId = requestAnimationFrame(loop);
+      loadRealisticSamplesAsync();
+    }
+
+    function stopAll() {
+      running = false;
+      useCamera = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      releaseAllSustained();
+      Object.keys(handState).forEach(k => delete handState[k]);
+      Object.keys(pitchTrackers).forEach(k => delete pitchTrackers[k]);
+      trails.length = 0;
+      tempNoteFlashes.length = 0;
+      pulses.length = 0;
+      lastHands = [];
+      lastWorldHands = [];
+      lastHandedness = [];
+      lastOrientations = [];
+      lastTwoHands = null;
+      prevClapDist = null;
+      prevClapDistTime = 0;
+      handsWereApart = true;
+      minDistAfterClap = 0.5;
+      lastClapReadyTime = 0;
+      clapTimestamps = [];
+      handsUpSince = 0;
+      handsUpTriggered = false;
+      handsUpFlash = 0;
+      stageEl.style.display = "none";
+      welcomeEl.style.display = "flex";
+      setPlayerDisabled(false);
+      startWelcomeVisualizer();
+      setBankTag("");
+      setStatus("Prêt");
+    }
+
+    const NOTE_OFFSETS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    const HARMONY_RGB = {
+      "#60a5fa": "96, 165, 250",
+      "#38bdf8": "56, 189, 248",
+      "#f43f5e": "244, 63, 94"
+    };
+
+    function noteToMidi(note) {
+      const m = /^([A-G])([#b]?)(-?\d)$/.exec(note);
+      if (!m) return null;
+      const acc = m[2] === "#" ? 1 : (m[2] === "b" ? -1 : 0);
+      return (Number(m[3]) + 1) * 12 + NOTE_OFFSETS[m[1]] + acc;
+    }
+
+    const SCALE_MIDI = SCALE.map(noteToMidi);
+
+    function findScaleMatches(note) {
+      const exact = SCALE.indexOf(note);
+      if (exact !== -1) return [{ idx: exact, diff: 0 }];
+      // Demi-ton au-dessus (+1) -> ♯ | demi-ton en dessous (-1) -> ♭
+      const midi = noteToMidi(note);
+      if (midi === null) return [];
+      const near = [];
+      for (let i = 0; i < SCALE_MIDI.length; i++) {
+        const diff = midi - SCALE_MIDI[i];
+        if (Math.abs(diff) <= 1) near.push({ idx: i, diff });
+      }
+      return near;
+    }
+
+    const VIBES_RGB = {
+      "#34d399": "52, 211, 153",
+      "#a78bfa": "167, 139, 250"
+    };
+    const tempNoteFlashes = [];
+
+    function addNoteFlash(note, rgb, durationMs = 750, hasVibrato = true) {
+      tempNoteFlashes.push({
+        note, rgb, start: performance.now(), duration: durationMs, hasVibrato
+      });
+    }
+
+    function drawNoteScale(w, h, now = performance.now()) {
+      const n = SCALE.length;
+      const tSec = now * 0.001;
+      const bandEntries = Array.from({ length: n }, () => []);
+      const mark = (note, rgb, vibAmount = 0, intensity = 1, vibFreq = 4.9) => {
+        findScaleMatches(note).forEach(({ idx, diff }) => {
+          const existing = bandEntries[idx].find(e => e.rgb === rgb && e.diff === diff);
+          if (existing) {
+            existing.vibAmount = Math.max(existing.vibAmount, vibAmount);
+            existing.intensity = Math.max(existing.intensity, intensity);
+            if (vibAmount > 0) existing.vibFreq = vibFreq;
+          } else {
+            bandEntries[idx].push({ rgb, vibAmount, vibFreq, diff, intensity });
+          }
+        });
+      };
+
+      Object.values(activeNotes).forEach(v => mark(v.note, "192, 132, 252"));
+      Object.values(activeOboe).forEach(v => {
+        mark(v.note, "250, 204, 21", getVibratoAmount(v.since, now), 1, 4.9);
+      });
+      Object.values(activeRock).forEach(v => {
+        const vib = getVibratoAmount(v.since, now);
+        v.notes.forEach(note => mark(note, "251, 146, 60", vib, 1, 5.5));
+      });
+      Object.values(activeFingerHarmony).forEach(v => {
+        const rgb = HARMONY_RGB[v.color] || "192, 132, 252";
+        v.notes.forEach(note => mark(note, rgb));
+      });
+
+      for (let i = tempNoteFlashes.length - 1; i >= 0; i--) {
+        const f = tempNoteFlashes[i];
+        const age = now - f.start;
+        if (age >= f.duration) { tempNoteFlashes.splice(i, 1); continue; }
+        const fade = Math.pow(1 - age / f.duration, 1.2);
+        const vib = f.hasVibrato ? Math.min(1, age / 180) : 0;
+        mark(f.note, f.rgb, vib, fade, 4.9);
+      }
+
+      ctx.save();
+      ctx.font = "11px system-ui, -apple-system, sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+
+      for (let i = 0; i < n; i++) {
+        const note = SCALE[i];
+        const entries = bandEntries[i];
+        const ySep = (1 - i / n) * h;
+        const yCenter = (1 - (i + 0.5) / n) * h;
+
+        if (i > 0) {
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, ySep);
+          ctx.lineTo(w, ySep);
+          ctx.stroke();
+        }
+
+        if (entries.length > 0) {
+          const baseAlpha = Math.min(0.11, 0.095 / Math.sqrt(entries.length));
+          let maxVibPower = 0;
+          let vibPhase = 0;
+          let vibRgb = "";
+          let hasSharp = false;
+          let hasFlat = false;
+          let textAlpha = 0.30;
+
+          entries.forEach(e => {
+            if (e.diff === 1) hasSharp = true;
+            if (e.diff === -1) hasFlat = true;
+            const phase = Math.sin(tSec * e.vibFreq * Math.PI * 2);
+            // Quand vibAmount === 0, wave vaut exactement 1 (aucun clignotement)
+            const wave = 1 - e.vibAmount * (0.35 - 0.35 * phase);
+            const vibPower = e.vibAmount * e.intensity;
+            if (vibPower > maxVibPower) {
+              maxVibPower = vibPower;
+              vibPhase = phase;
+              vibRgb = e.rgb;
+            }
+            const a = baseAlpha * e.intensity * wave;
+            ctx.fillStyle = `rgba(${e.rgb}, ${a.toFixed(3)})`;
+            ctx.fillRect(0, (1 - (i + 1) / n) * h, w, h / n);
+            textAlpha = Math.max(textAlpha, 0.30 + 0.60 * e.intensity * wave);
+          });
+
+          const last = entries[entries.length - 1];
+          let label = note;
+          if (hasSharp && hasFlat) label += " ♯♭";
+          else if (hasSharp) label += " ♯";
+          else if (hasFlat) label += " ♭";
+
+          if (maxVibPower > 0.01) {
+            const glow = (0.5 + 0.5 * vibPhase) * maxVibPower;
+            ctx.shadowColor = `rgba(${vibRgb}, ${(0.6 * glow).toFixed(3)})`;
+            ctx.shadowBlur = 3 + 8 * glow;
+          } else {
+            ctx.shadowBlur = 0;
+          }
+
+          ctx.fillStyle = `rgba(${last.rgb}, ${Math.min(1, textAlpha).toFixed(3)})`;
+          ctx.fillText(label, 14, yCenter);
+          ctx.shadowBlur = 0;
+        } else {
+          ctx.fillStyle = "rgba(148, 163, 184, 0.30)";
+          ctx.fillText(note, 14, yCenter);
+        }
+      }
+      ctx.restore();
+    }
+
+    function resizeBgVisualizer() {
+      bgVisualizer.width = window.innerWidth;
+      bgVisualizer.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeBgVisualizer);
+
+    function drawWelcomeVisualizer(now) {
+      if (running) { bgRafId = null; return; }
+      const w = bgVisualizer.width;
+      const h = bgVisualizer.height;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const t = now * 0.001;
+      const baseR = Math.max(270, Math.min(w, h) * 0.34);
+      const maxBarLen = Math.max(55, Math.min(w, h) * 0.11);
+      const bars = 128;
+      const rot = t * 0.12;
+
+      bgCtx.clearRect(0, 0, w, h);
+
+      // Deux anneaux blancs fins concentriques
+      bgCtx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+      bgCtx.lineWidth = 1;
+      bgCtx.beginPath();
+      bgCtx.arc(cx, cy, baseR - 22, 0, Math.PI * 2);
+      bgCtx.stroke();
+
+      bgCtx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      bgCtx.lineWidth = 1.5;
+      bgCtx.beginPath();
+      bgCtx.arc(cx, cy, baseR, 0, Math.PI * 2);
+      bgCtx.stroke();
+
+      // Barres radiales blanches animées
+      bgCtx.lineCap = "round";
+      bgCtx.lineWidth = 2.4;
+      for (let i = 0; i < bars; i++) {
+        const a = (i / bars) * Math.PI * 2;
+        const angle = a + rot;
+        const w1 = Math.sin(a * 5 + t * 1.4);
+        const w2 = Math.sin(a * 9 - t * 2.1) * 0.65;
+        const w3 = Math.cos(a * 3 + t * 0.85) * 0.5;
+        const w4 = Math.sin(a * 17 + t * 3.0) * 0.25;
+        const energy = Math.pow(Math.max(0, (w1 + w2 + w3 + w4 + 2.4) / 4.8), 1.65);
+        const len = 8 + energy * maxBarLen;
+
+        bgCtx.strokeStyle = `rgba(255, 255, 255, ${(0.14 + energy * 0.56).toFixed(3)})`;
+        bgCtx.beginPath();
+        bgCtx.moveTo(cx + Math.cos(angle) * (baseR + 5), cy + Math.sin(angle) * (baseR + 5));
+        bgCtx.lineTo(cx + Math.cos(angle) * (baseR + 5 + len), cy + Math.sin(angle) * (baseR + 5 + len));
+        bgCtx.stroke();
+      }
+
+      bgRafId = requestAnimationFrame(drawWelcomeVisualizer);
+    }
+
+    function startWelcomeVisualizer() {
+      resizeBgVisualizer();
+      if (!bgRafId && !running) {
+        bgRafId = requestAnimationFrame(drawWelcomeVisualizer);
+      }
+    }
+
+    function loop(now) {
+      if (!running) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+
+      const targetRev = reverbActive ? 1 : 0;
+      reverbLevel += (targetRev - reverbLevel) * Math.min(1, dt * 4.5);
+
+      const targetVol = volumeControlActive ? volumeTargetNorm : 0.78;
+      volumeVisualNorm += (targetVol - volumeVisualNorm) * Math.min(1, dt * 8);
+
+      handsUpFlash = Math.max(0, handsUpFlash - dt * 1.15);
+
+      // Filet de sécurité : garantit la coupure des harmoniques si aucune main n'en maintient
+      if (audio && harmonyBusActive && Object.keys(activeFingerHarmony).length === 0 && !harmonyReleaseTimer) {
+        scheduleHarmonyGateOff();
+      }
+
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = "#06080e";
+      ctx.fillRect(0, 0, w, h);
+
+      if (reverbLevel > 0.02) {
+        const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.12, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+        grad.addColorStop(0, `rgba(99, 102, 241, ${(0.08 * reverbLevel).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(129, 140, 248, ${(0.22 * reverbLevel).toFixed(3)})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      if (handsUpFlash > 0.01) {
+        const topGlow = ctx.createRadialGradient(w * 0.5, h * 0.12, 10, w * 0.5, h * 0.18, Math.max(w, h) * 0.65);
+        topGlow.addColorStop(0, `rgba(232, 121, 249, ${(0.34 * handsUpFlash).toFixed(3)})`);
+        topGlow.addColorStop(0.5, `rgba(34, 211, 238, ${(0.18 * handsUpFlash).toFixed(3)})`);
+        topGlow.addColorStop(1, "rgba(6, 8, 14, 0)");
+        ctx.fillStyle = topGlow;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      if (useCamera && video.readyState >= 2) {
+        ctx.save();
+        ctx.globalAlpha = 0.24;
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, 0, 0, w, h);
+        ctx.restore();
+
+        if (handLandmarker && now - lastDetectMs >= 42 && video.currentTime !== lastVideoTime) {
+          lastDetectMs = now;
+          lastVideoTime = video.currentTime;
+          const ts = Math.max(now, lastDetectTs + 1);
+          lastDetectTs = ts;
+          try {
+            const res = handLandmarker.detectForVideo(video, ts);
+            lastHands = res.landmarks || [];
+            lastWorldHands = res.worldLandmarks || [];
+            lastHandedness = res.handedness || [];
+            processHands(lastHands, lastWorldHands, lastHandedness, now);
+          } catch (_) {}
+        }
+      }
+
+      drawNoteScale(w, h, now);
+
+      // Traînée piano-roll défilant de droite à gauche
+      for (let i = trails.length - 1; i >= 0; i--) {
+        const t = trails[i];
+        t.x -= TRAIL_SPEED * dt;
+        t.alpha -= dt * (0.34 - 0.12 * reverbLevel);
+        if (t.alpha <= 0 || t.x < -30) { trails.splice(i, 1); continue; }
+        ctx.globalAlpha = t.alpha;
+        ctx.fillStyle = t.color;
+        if (t.kind === "bar") {
+          ctx.fillRect(t.x, t.y - t.size * 0.5, 16 + 10 * reverbLevel, t.size);
+        } else {
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, t.size + 3 * reverbLevel, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      if (trails.length > 360) trails.splice(0, trails.length - 360);
+
+      // Ondes lumineuses
+      for (let i = pulses.length - 1; i >= 0; i--) {
+        const p = pulses[i];
+        p.r += (p.maxR - p.r) * dt * 7.5;
+        p.alpha -= dt * 2.0;
+        if (p.alpha <= 0) { pulses.splice(i, 1); continue; }
+        ctx.globalAlpha = p.alpha;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      // Points discrets sur les mains + repère visuel volume / réverbe / batterie / harmoniques
+      lastHands.forEach((lm, idx) => {
+        const key = "h" + idx;
+        const orient = lastOrientations[idx];
+        const px = (1 - lm[9].x) * w;
+        const py = lm[9].y * h;
+        let tipColor = "rgba(56, 189, 248, 0.85)";
+
+        if (orient === "BACK") {
+          tipColor = "#a5b4fc";
+          const halo = ctx.createRadialGradient(px, py, 8, px, py, 95);
+          halo.addColorStop(0, "rgba(165, 180, 252, 0.34)");
+          halo.addColorStop(1, "rgba(165, 180, 252, 0)");
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(px, py, 95, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (orient === "VOLUME_FIST") {
+          tipColor = "#34d399";
+          const barW = 7;
+          const barH = 110;
+          const bx = px + (px > w * 0.82 ? -34 : 26);
+          const by = Math.max(24, Math.min(h - barH - 24, py - barH * 0.5));
+          ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+          ctx.fillRect(bx, by, barW, barH);
+          const fillH = barH * Math.max(0.02, volumeVisualNorm);
+          const barGrad = ctx.createLinearGradient(0, by + barH, 0, by);
+          barGrad.addColorStop(0, "#22d3ee");
+          barGrad.addColorStop(1, "#34d399");
+          ctx.fillStyle = barGrad;
+          ctx.fillRect(bx, by + barH - fillH, barW, fillH);
+        } else if (orient === "DRUM_FIST") {
+          tipColor = px < w * 0.5 ? "#fb7185" : "#22d3ee";
+        } else if (activeNotes[key]) tipColor = "#c084fc";
+        else if (activeOboe[key]) tipColor = "#facc15";
+        else if (activeRock[key]) tipColor = "#fb923c";
+        else if (activeFingerHarmony[key]) tipColor = activeFingerHarmony[key].color;
+
+        lm.forEach((pt, j) => {
+          const isTip = [4, 8, 12, 16, 20].includes(j);
+          if (!isTip && j !== 9) return;
+          ctx.fillStyle = isTip ? tipColor : "rgba(226, 232, 240, 0.45)";
+          ctx.beginPath();
+          ctx.arc((1 - pt.x) * w, pt.y * h, isTip ? 5 : 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      });
+
+      rafId = requestAnimationFrame(loop);
+    }
+
+    // Mode Souris (Maj maintenu = grande réverbe)
+    function handlePointer(e, isDown) {
+      if (!running) return;
+      const now = performance.now();
+      const x = e.clientX / canvas.width;
+      const y = e.clientY / canvas.height;
+      setReverbWash(e.shiftKey);
+      if (isDown) {
+        if (x < 0.5) playKick(x, y);
+        else playCymbal(x, y);
+      }
+      updatePiano("mouse", y, isPointerDown, now);
+    }
+
+    canvas.addEventListener("pointerdown", e => { isPointerDown = true; handlePointer(e, true); });
+    canvas.addEventListener("pointermove", e => {
+      if (isPointerDown) handlePointer(e, false);
+      else setReverbWash(e.shiftKey);
+    });
+    window.addEventListener("pointerup", () => { isPointerDown = false; updatePiano("mouse", 0.5, false, performance.now()); });
+    window.addEventListener("keyup", e => { if (e.key === "Shift" && !useCamera) setReverbWash(false); });
+
+    btnRefreshCam.addEventListener("click", async () => {
+      const cams = await refreshCameras();
+      setStatus(`${cams.length} caméra(s) détectée(s).`);
+    });
+
+    soundModeSelect.addEventListener("change", () => {
+      if (soundModeSelect.value === "samples") samplesAttempted = false;
+    });
+
+    function setPlayerDisabled(disabled) {
+      btnPrev.disabled = disabled;
+      btnPlay.disabled = disabled;
+      btnNext.disabled = disabled;
+    }
+
+    function updateTrackUI() {
+      const track = TRACKS[currentTrackIdx];
+      trackTitle.textContent = track.title;
+      trackIndex.textContent = `${currentTrackIdx + 1} / ${TRACKS.length}`;
+      camRow.classList.toggle("dimmed", track.id === "mouse");
+    }
+
+    btnPrev.addEventListener("click", () => {
+      currentTrackIdx = (currentTrackIdx - 1 + TRACKS.length) % TRACKS.length;
+      updateTrackUI();
+    });
+
+    btnNext.addEventListener("click", () => {
+      currentTrackIdx = (currentTrackIdx + 1) % TRACKS.length;
+      updateTrackUI();
+    });
+
+    btnPlay.addEventListener("click", async () => {
+      setPlayerDisabled(true);
+      const track = TRACKS[currentTrackIdx];
+      try {
+        setStatus("Activation audio...");
+        await initAudio();
+        if (track.id === "mouse") {
+          useCamera = false;
+          openStage();
+        } else {
+          setStatus("Connexion caméra...");
+          await startCameraStream();
+          await loadHandLandmarker();
+          useCamera = true;
+          openStage();
+        }
+      } catch (err) {
+        if (track.id === "mouse") {
+          setPlayerDisabled(false);
+          setStatus(err.message, true);
+        } else {
+          stopAll();
+          setStatus("Erreur : " + (err && err.message ? err.message : err), true);
+        }
+      }
+    });
+
+    btnMute.addEventListener("click", () => {
+      isMuted = !isMuted;
+      btnMute.textContent = isMuted ? "Son : MUET" : "Son : ON";
+      if (isMuted) releaseAllSustained();
+      else if (audio) {
+        try { audio.buses.expressionGain.gain.rampTo(0.95, 0.12); } catch (_) {}
+      }
+    });
+
+    btnStop.addEventListener("click", stopAll);
+    updateTrackUI();
+    startWelcomeVisualizer();
+    refreshCameras().catch(() => {});
+  </script>
+</body>
+</html>
